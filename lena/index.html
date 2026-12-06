@@ -128,6 +128,8 @@ const JOBS = ["lehrer", "lehrerin", "arzt", "aerztin", "zahnarzt", "zahnaerztin"
   "pflegerin", "verkaeufer", "verkaeuferin", "koch", "koechin", "friseur", "friseurin", "hausfrau", "hausmann", "rentner", "rentnerin", "polizist",
   "polizistin", "fahrer", "fahrerin", "buchhalter", "buchhalterin", "sekretaerin", "sekretaer", "mechaniker", "journalist", "journalistin",
   "architekt", "architektin", "apotheker", "apothekerin", "manager", "managerin", "designer", "designerin"];
+["inschenieur", "inschenoer", "ingenoer", "ingeneur", "ingenior", "inschinoer", "enschenieur"].forEach(w => { JOBS.push(w); DICT[w] = "Ingenieur"; });
+["lerer", "lehra", "lehrerinn"].forEach(w => { JOBS.push(w); DICT[w] = w.startsWith("lehrerin") ? "Lehrerin" : "Lehrer"; });
 const COUNTRIES = ["tunesien", "algerien", "marokko", "libyen", "aegypten", "deutschland", "frankreich", "italien", "spanien", "syrien", "irak",
   "libanon", "jordanien", "palaestina", "senegal", "nigeria", "kamerun", "england", "amerika", "kanada", "russland", "china", "japan", "indien",
   "iran", "polen", "portugal", "griechenland", "belgien", "oesterreich", "tuerkei", "schweiz"];
@@ -393,8 +395,8 @@ const OLD = [
       x === "h" ? { de: "Ein Haus, toll! Hast du einen Garten?".replace(/ Hast.*/, ""), en: "A house, great!" } : { de: "Ein Zimmer, okay!", en: "A room, okay!" },
     full: x => x === "w" ? "Ich wohne in einer Wohnung." : x === "h" ? "Ich wohne in einem Haus." : "Ich wohne in einem Zimmer." },
   { topic: "Beruf", q: "Was bist du von Beruf?", en: "What do you do for a living?", ex: "Ich bin Lehrerin von Beruf.",
-    find(f) { const j = has(f, JOBS); if (j) return DICT[j]; if (f.includes("studiere")) return "Student"; if (f.includes("arbeitslos")) return "arbeitslos";
-      const i = f.indexOf("bin"); return i >= 0 && f[i + 1] && !["von", "ein", "eine", "nicht"].includes(f[i + 1]) ? cap(f[i + 1]) : null; },
+    find(f, toks) { const j = has(f, JOBS); if (j) return DICT[j]; if (f.includes("studiere")) return "Student"; if (f.includes("arbeitslos")) return "arbeitslos";
+      const i = f.indexOf("bin"); return i >= 0 && f[i + 1] && !["von", "ein", "eine", "nicht"].includes(f[i + 1]) ? cap(toks ? toks[i + 1].o : f[i + 1]) : null; },
     react: j => j === "arbeitslos" ? { de: "Ah, du suchst Arbeit. Viel Glück!", en: "Ah, you're looking for work. Good luck!" } :
       { de: `Ah, du bist ${j}! Interessant.`, en: `Ah, you're a ${j}! Interesting.` },
     full: j => j === "arbeitslos" ? "Ich bin arbeitslos." : `Ich bin ${j} von Beruf.` },
@@ -649,6 +651,16 @@ const COMMON = new Set(("ich du er sie es wir ihr mein meine meiner meinen meine
   "jetzt heute hier dort da was wo wie wer wann warum welche welcher viel viele wenig gut schon noch nur alle alles etwas nichts um uhr jahre jahr alt " +
   "so dann also wohne komme arbeite spreche lerne esse trinke spiele lese koche mache gehe fahre heisse mag liebe treffe hoere sehe tanze reise schwimme " +
   "male singe jogge besuche studiere habe bin denn weil dass wenn als ob man es gibt").split(" "));
+// any present-tense form of a known verb (wohnt, heisst, arbeitest, spielen...) is a real word: never "repair" it
+function isVerbForm(w) {
+  if (IRREG[w]) return true;
+  for (const inf of INF) {
+    const st = inf.endsWith("en") ? inf.slice(0, -2) : inf.slice(0, -1);
+    if ([st + "e", st + "st", st + "t", st + "et", st + "est", inf].includes(w)) return true;
+    if (st.endsWith("ss") && (w === st + "t")) return true;
+  }
+  return ["beginnt", "beginne", "beginnst", "beginnen", "unterrichte", "unterrichtet", "isst", "liest", "laeuft", "faehrt", "spricht", "trifft", "sieht", "schlaeft", "kann", "kannst", "will", "willst", "moechte", "moechtest"].includes(w);
+}
 // context vocabulary for each question (folded keys -> written form)
 function vocabFor(topic, qi) {
   const v = {};
@@ -674,12 +686,13 @@ function generalVocab() {
   return GENERAL;
 }
 // Snap misheard words to the closest expected word, by spelling and by sound. Returns {text, changed:[[heard, fixed]]}
-function repair(topic, qi, text) {
+function repair(topic, qi, text, lenient) {
+  const CT = lenient ? 0.7 : 0.85, GT = lenient ? 0.72 : 0.8;
   const toks = tokenize(text);
   const ctx = vocabFor(topic, qi), gen = generalVocab();
   const ctxCodes = Object.keys(ctx).map(k => [k, cologne(k)]);
   const changed = [];
-  const known = t => COMMON.has(t.f) || DICT[t.f] || INF.has(t.f) || /^\d+$/.test(t.f) || NUMW[t.f];
+  const known = t => COMMON.has(t.f) || DICT[t.f] || INF.has(t.f) || isVerbForm(t.f) || /^\d+$/.test(t.f) || NUMW[t.f];
   const out = [];
   for (let i = 0; i < toks.length;) {
     let done = false;
@@ -702,7 +715,7 @@ function repair(topic, qi, text) {
         const s = sim + (cc === code ? 0.25 : 0) + (cc.startsWith(code) || code.startsWith(cc) ? 0.05 : 0);
         if (s > bestS) { bestS = s; bestW = ck; }
       }
-      if (bestW && bestS >= 0.85 && Math.abs(bestW.length - k.length) <= 4) {
+      if (bestW && bestS >= CT && Math.abs(bestW.length - k.length) <= 4) {
         out.push({ o: ctx[bestW], p: grp[n - 1].p }); changed.push([grp.map(t => t.o).join(" "), ctx[bestW]]); i += n; done = true; continue;
       }
       if (n === 1 && !known(grp[0]) && k.length >= 5) { // general German words, stricter
@@ -712,13 +725,204 @@ function repair(topic, qi, text) {
           const sim = 1 - lev(k, gk) / Math.max(k.length, gk.length);
           if (sim > gs) { gs = sim; gw = gk; }
         }
-        if (gw && gs >= 0.8) { out.push({ o: gen[gw], p: grp[0].p }); changed.push([grp[0].o, gen[gw]]); i += 1; done = true; }
+        if (gw && gs >= GT) { out.push({ o: gen[gw], p: grp[0].p }); changed.push([grp[0].o, gen[gw]]); i += 1; done = true; }
       }
     }
     if (!done) { out.push({ o: toks[i].o, p: toks[i].p }); i++; }
   }
   return { text: out.map(t => t.o + t.p).join(" "), changed };
 }
+
+// ---------- smarter hearing ----------
+const FILLERS = new Set(["aeh", "aehm", "aehhm", "hm", "hmm", "hmmm", "em", "ehm", "oehm", "eh", "aeh", "mhm", "oh", "okay", "ok", "also"]);
+const STARTERS = ["ich bin", "ich habe", "ich wohne", "ich komme aus", "ich heiße", "ich arbeite", "ich spreche", "ich trinke", "ich esse",
+  "ich spiele", "ich lese", "ich koche", "ich mache", "ich fahre", "ich gehe", "ich mag", "ich lerne", "ich höre", "ich treffe",
+  "mein name ist", "meine mutter heißt", "meine familie wohnt", "meine stadt ist", "meine wohnung hat", "mein lieblingsessen ist",
+  "meine arbeit beginnt", "in meiner freizeit", "am wochenende", "zum frühstück esse ich"];
+// the opening the current question invites, taken from its example answer
+function expectedStart(q) {
+  const w = fold(q.ex).replace(/[^a-z ]/g, "").split(" ").filter(x => !["ja", "nein"].includes(x));
+  return STARTERS.filter(s => fold(s).split(" ").every((x, i) => w[i] === x)).sort((a, b) => b.length - a.length)[0] || null;
+}
+const joinKey = arr => arr.join("").replace(/[^a-z]/g, "");
+// "isch bin", "ich binn", "ichbin", "is bin", "ich wenn" -> "ich bin" (only at the start of the answer)
+function fixStart(q, text) {
+  let toks = tokenize(text).filter(t => !FILLERS.has(t.f));
+  const changed = [];
+  let lead = 0; while (toks[lead] && ["ja", "nein", "doch", "gut"].includes(toks[lead].f)) lead++;
+  const exp = expectedStart(q);
+  // "bin" is the word phones mishear most: ich wenn / bim / ben / bien / Wien -> ich bin
+  const ICH = ["ich", "isch", "ish", "is", "ick", "ist", "if", "nicht", "dich", "mich", "sich", "es"];
+  const BIN = ["bin", "binn", "bim", "bins", "ben", "bien", "been", "bean", "pin", "wenn", "wien", "win", "wim", "fin", "bild", "bitte", "bis", "bei"];
+  const BIN_ALWAYS = ["binn", "bim", "bins", "bien", "been", "bean", "pin"];
+  if (toks[lead] && toks[lead + 1] && ICH.includes(toks[lead].f) && BIN.includes(toks[lead + 1].f) &&
+      (exp === "ich bin" || BIN_ALWAYS.includes(toks[lead + 1].f) || (toks[lead + 2] && (JOBS.includes(toks[lead + 2].f) || /^\d+$/.test(toks[lead + 2].f) || ["verheiratet", "ledig", "geschieden", "student", "studentin", "arbeitslos", "nicht"].includes(toks[lead + 2].f))))) {
+    const was = toks[lead].o + " " + toks[lead + 1].o;
+    if (fold(was) !== "ich bin") { changed.push([was, "ich bin"]); toks[lead] = { o: "ich", f: "ich", p: toks[lead].p }; toks[lead + 1] = { o: "bin", f: "bin", p: toks[lead + 1].p }; }
+  }
+  let best = null, bestS = 0, bestN = 0;
+  for (let n = 1; n <= 4 && lead + n <= toks.length; n++) {
+    const heard = joinKey(toks.slice(lead, lead + n).map(t => t.f));
+    if (heard.length < 3) continue;
+    for (const s of STARTERS) {
+      const key = joinKey(fold(s).split(" "));
+      if (Math.abs(key.length - heard.length) > 3) continue;
+      let sim = 1 - lev(heard, key) / Math.max(heard.length, key.length);
+      if (cologne(heard) === cologne(key)) sim += 0.2;
+      if (s === exp) sim += 0.2;
+      if (sim > bestS) { bestS = sim; best = s; bestN = n; }
+    }
+  }
+  if (best && bestS >= 0.72) {
+    const heardWords = toks.slice(lead, lead + bestN).map(t => t.o).join(" ");
+    const realWords = toks.slice(lead, lead + bestN).every(t => COMMON.has(t.f) || INF.has(t.f) || isVerbForm(t.f) || DICT[t.f]);
+    if (fold(heardWords) !== fold(best) && !realWords) {
+      changed.push([heardWords, best]);
+      const p = toks[lead + bestN - 1].p;
+      const rep = best.split(" ").map(w => ({ o: w, f: fold(w), p: "" })); rep[rep.length - 1].p = p;
+      toks = [...toks.slice(0, lead), ...rep, ...toks.slice(lead + bestN)];
+    }
+  }
+  if (toks.length) toks[0].o = cap(toks[0].o);
+  return { text: toks.map(t => t.o + t.p).join(" "), changed };
+}
+// everything the page does with what the microphone heard
+function hear(topic, qi, text, lenient) {
+  const q = TOPICS[topic][qi];
+  const a = fixStart(q, text);
+  const b = repair(topic, qi, a.text, lenient);
+  return { text: b.text, changed: [...a.changed, ...b.changed] };
+}
+
+// ---------- memory and smarter questions ----------
+const MEM = {};
+const KEYS = { Herkunft: ["name", "country", "langs", "age", ""], Wohnort: ["city", "home", "", "", ""], Beruf: ["job", "work", "", "", ""],
+  Familie: ["married", "kids", "", "mother", ""], Essen: ["food", "drink", "", "", ""], Freizeit: ["hobby", "", "", "", ""] };
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const STUDENT = /^(student|studentin|schueler|schuelerin)$/;
+function qText(topic, qi) {
+  const q = TOPICS[topic][qi], n = MEM.name, key = topic + qi;
+  const city = MEM.city, job = MEM.job;
+  const V = {
+    Herkunft0: ["Hallo! Ich bin Lena. Wie heißt du?", "Hallo! Ich heiße Lena. Und wie heißt du?"],
+    Herkunft1: n ? [`${n}, woher kommst du?`, `Woher kommst du, ${n}?`] : ["Woher kommst du?", "Aus welchem Land kommst du?"],
+    Herkunft2: ["Welche Sprachen sprichst du?", "Welche Sprachen kannst du?"],
+    Herkunft3: ["Wie alt bist du?"],
+    Herkunft4: ["Lernst du gern Deutsch?", "Und, lernst du gern Deutsch?"],
+    Wohnort0: MEM.country === "tunesien" ? ["Wo wohnst du in Tunesien?", "In welcher Stadt wohnst du?"] : ["Wo wohnst du?", "In welcher Stadt wohnst du?"],
+    Wohnort1: ["Wohnst du in einer Wohnung oder in einem Haus?"],
+    Wohnort2: ["Wohnst du allein?", "Wohnst du allein oder mit deiner Familie?"],
+    Wohnort3: city ? [`Wie ist ${city}? Groß oder klein?`, `Wie ist ${city}?`] : ["Wie ist deine Stadt?"],
+    Wohnort4: MEM.home === "h" ? ["Wie viele Zimmer hat dein Haus?"] : ["Wie viele Zimmer hat deine Wohnung?"],
+    Beruf0: ["Was bist du von Beruf?", "Was machst du beruflich?"],
+    Beruf1: job && STUDENT.test(fold(job)) ? ["Wo lernst du? An der Universität oder in der Schule?"] : ["Wo arbeitest du?"],
+    Beruf2: job && STUDENT.test(fold(job)) ? ["Wie kommst du zur Uni oder zur Schule?"] : ["Wie kommst du zur Arbeit?"],
+    Beruf3: job && STUDENT.test(fold(job)) ? ["Wann beginnt dein Unterricht?"] : ["Wann beginnt deine Arbeit?"],
+    Beruf4: job && job !== "arbeitslos" && !STUDENT.test(fold(job)) ? [`Magst du deinen Beruf als ${job}?`] : job && STUDENT.test(fold(job)) ? ["Lernst du gern?"] : ["Magst du deinen Beruf?"],
+    Familie0: ["Bist du verheiratet?"],
+    Familie1: ["Hast du Kinder?"],
+    Familie2: ["Hast du Geschwister?", "Hast du Brüder oder Schwestern?"],
+    Familie3: ["Wie heißt deine Mutter?"],
+    Familie4: city ? [`Wo wohnt deine Familie? Auch in ${city}?`] : ["Wo wohnt deine Familie?"],
+    Essen0: ["Was ist dein Lieblingsessen?", "Was isst du am liebsten?"],
+    Essen1: ["Was trinkst du gern?", "Und was trinkst du gern?"],
+    Essen2: ["Was isst du zum Frühstück?"],
+    Essen3: ["Kochst du gern?"],
+    Essen4: ["Was isst du nicht gern?"],
+    Freizeit0: n ? [`${n}, was machst du in deiner Freizeit?`, "Was machst du in deiner Freizeit?"] : ["Was machst du in deiner Freizeit?", "Was ist dein Hobby?"],
+    Freizeit1: ["Was machst du am Wochenende?"],
+    Freizeit2: ["Machst du gern Sport?"],
+    Freizeit3: ["Liest du gern?"],
+    Freizeit4: ["Hörst du gern Musik?"],
+  };
+  return pick(V[key] || [q.q]);
+}
+// English for whatever variant was chosen
+function qEn(topic, qi, de) {
+  const q = TOPICS[topic][qi];
+  if (/Auch in /.test(de)) return "Where does your family live? Also in " + MEM.city + "?";
+  if (/^Wo lernst du/.test(de)) return "Where do you study? At university or at school?";
+  if (/zur Uni/.test(de)) return "How do you get to university or school?";
+  if (/Unterricht/.test(de)) return "When do your classes start?";
+  if (/^Lernst du gern\?$/.test(de)) return "Do you like studying?";
+  if (/Beruf als/.test(de)) return `Do you like your job as ${MEM.job}?`;
+  if (/Wie ist .+\? Groß/.test(de)) return `What is ${MEM.city} like? Big or small?`;
+  if (/hat dein Haus/.test(de)) return "How many rooms does your house have?";
+  if (/^Was ist dein Hobby/.test(de)) return "What's your hobby?";
+  return q.en;
+}
+// Lena tells a little about herself sometimes
+const ME_TOO = {
+  Herkunft1: c => c === "deutschland" ? { de: "Ich komme auch aus Deutschland!", en: "I'm from Germany too!" } : { de: "Ich komme aus Deutschland.", en: "I'm from Germany." },
+  Wohnort0: () => ({ de: "Ich wohne in Berlin.", en: "I live in Berlin." }),
+  Beruf0: j => /lehrer/i.test(j) ? { de: "Ich bin auch Lehrerin!", en: "I'm a teacher too!" } : { de: "Ich bin Lehrerin.", en: "I'm a teacher." },
+  Essen0: f => f.some(x => /couscous/i.test(x)) ? { de: "Ich liebe Couscous auch!", en: "I love couscous too!" } : null,
+  Essen1: d => d.some(x => /tee/i.test(x)) ? { de: "Ich trinke auch gern Tee.", en: "I like tea too." } : { de: "Ich trinke gern Kaffee.", en: "I like coffee." },
+};
+function remember(topic, qi, ent) {
+  const k = KEYS[topic][qi]; if (!k) return;
+  if (k === "country") MEM.country = typeof ent === "string" ? fold(ent) : ent;
+  else if (k === "city") MEM.city = ent;
+  else MEM[k] = ent;
+}
+
+// one smart turn: hearing repair, memory, guesses
+let pending = null; // a guess waiting for "ja" or "nein"
+function smartTurn(topic, qi, text, spoken, retry) {
+  const q = TOPICS[topic][qi];
+  // answer to "Meinst du …?"
+  if (pending) {
+    const g = pending; pending = null;
+    const f = tokenize(text).map(t => t.f);
+    const a = yn(f);
+    if (a === "y") { const r = turn(topic, qi, g.text, true, 0); r.confirmed = g.full; return decorate(topic, qi, r); }
+    if (a === "n") return { understood: false, again: true, check: { ok: true, fixes: [], corrected: text },
+      say: { de: `Okay. Noch einmal, bitte: ${qText(topic, qi)}`, en: "Okay. Once more, please." } };
+    // they simply answered again: treat it as a new answer
+  }
+  let changed = [];
+  if (spoken) { const h = hear(topic, qi, text, false); text = h.text; changed = h.changed; }
+  // Familie4 "ja" = also in my city
+  if (topic === "Familie" && qi === 4 && MEM.city && yn(tokenize(text).map(t => t.f)) === "y" && !findPlace(tokenize(text).map(t => t.f))) text = `Meine Familie wohnt in ${MEM.city}.`;
+  let r = turn(topic, qi, text, spoken, retry);
+  r.heard = text; r.changed = changed;
+  // a job Lena doesn't know: see if it sounds like one she does
+  if (r.understood && spoken && topic === "Beruf" && qi === 0) {
+    const toks0 = tokenize(r.check.corrected), e0 = q.find(toks0.map(t => t.f), toks0);
+    if (e0 && !JOBS.includes(fold(e0)) && e0 !== "arbeitslos" && e0 !== "Student") {
+      const h2 = hear(topic, qi, r.heard, true), t2 = tokenize(h2.text), e2 = q.find(t2.map(t => t.f), t2);
+      if (e2 && JOBS.includes(fold(e2))) {
+        pending = { text: h2.text, full: q.full(e2) };
+        return { understood: false, guess: true, heard: r.heard, changed, check: { ok: true, fixes: [], corrected: r.heard },
+          say: { de: `Meinst du: ${q.full(e2)} Sag ja oder nein.`, en: `Do you mean: ${q.full(e2)} Say yes or no.` } };
+      }
+    }
+  }
+  if (!r.understood && spoken) {
+    // second, more generous listen: if it then makes sense, ask "Meinst du …?"
+    const h2 = hear(topic, qi, r.heard, true);
+    const toks = tokenize(h2.text), ent = q.find(toks.map(t => t.f), toks);
+    if (ent) {
+      pending = { text: h2.text, full: q.full(ent) };
+      return { understood: false, guess: true, heard: r.heard, changed, check: { ok: true, fixes: [], corrected: r.heard },
+        say: { de: `Meinst du: ${q.full(ent)} Sag ja oder nein.`, en: `Do you mean: ${q.full(ent)} Say yes or no.` } };
+    }
+  }
+  return decorate(topic, qi, r);
+}
+function decorate(topic, qi, r) {
+  if (!r.understood) return r;
+  const q = TOPICS[topic][qi];
+  const toks = tokenize(r.check.corrected), ent = q.find(toks.map(t => t.f), toks);
+  if (ent) {
+    remember(topic, qi, ent);
+    const mt = ME_TOO[topic + qi] && ME_TOO[topic + qi](ent);
+    if (mt && Math.random() < 0.7) { r.react = { de: r.react.de + " " + mt.de, en: r.react.en + " " + mt.en }; }
+  }
+  if (r.praise && MEM.name && Math.random() < 0.3) r.praise = r.praise.replace(/!$/, `, ${MEM.name}!`);
+  return r;
+}
+function resetMemory() { for (const k of Object.keys(MEM)) delete MEM[k]; pending = null; }
 
 </script>
 <script>
@@ -728,7 +932,7 @@ const chat = $("#chat"), inp = $("#in"), mic = $("#mic"), status = $("#status");
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
 const SLUG = { Herkunft: "herkunft", Wohnort: "wohnort", Beruf: "beruf", Familie: "familie", Essen: "essen", Freizeit: "freizeit" };
-let allMode = false, voiceName = "";
+let allMode = false, voiceName = "", micReady = false, lastQ = { de: "", en: "" }, actx = null;
 let topic = null, qi = 0, retry = 0, good = 0, total = 0, slow = false, started = false;
 let handsFree = false, listening = false, speaking = false, rec = null, noSpeech = 0;
 let waitMs = 3000;
@@ -740,7 +944,8 @@ function scroll() { requestAnimationFrame(() => window.scrollTo({ top: document.
 function setStatus(t, cls) { status.textContent = t; status.className = "status" + (cls ? " " + cls : ""); }
 function idle() {
   if (speaking) return setStatus("🗣️ Lena spricht… warte kurz");
-  if (listening) return setStatus(`🎙️ Ich höre zu… sprich ruhig. Ich warte ${waitMs / 1000} s nach deinem letzten Wort.`, "listen");
+  if (listening && !micReady) return setStatus("⏳ Mikrofon startet… einen Moment");
+  if (listening) return setStatus(`🎙️ Jetzt sprechen! Ich warte ${waitMs / 1000} s nach deinem letzten Wort.`, "listen");
   if (!topic) return setStatus("Wähle ein Thema oben.");
   if (topic && qi >= TOPICS[topic].length) return setStatus("Thema fertig! Tippe oben auf ein neues Thema.");
   setStatus(SR ? "Tippe auf 🎤 zum Sprechen – oder schreib." : "Schreib deine Antwort und tippe auf Senden.");
@@ -812,14 +1017,29 @@ function speak(text) {
     setTimeout(done, text.length * (slow ? 140 : 110) + 5000);
   });
 }
-function unlock() { if (started) return; started = true; if (synth) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } }
+function unlock() {
+  if (started) return; started = true;
+  if (synth) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); }
+  try { actx = new (window.AudioContext || window.webkitAudioContext)(); actx.resume(); } catch (e) { actx = null; }
+}
+// a short "ding" the moment the microphone is really on, so you know when to start
+function beep() {
+  try { if (navigator.vibrate) navigator.vibrate(40); } catch (e) {}
+  if (!actx) return;
+  try {
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = "sine"; o.frequency.setValueAtTime(880, t); o.frequency.setValueAtTime(1320, t + 0.07);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + 0.18);
+  } catch (e) {}
+}
 
 // ---------- voice in ----------
 const norm = s => fold(s).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
 function best(result) { // pick the guess that best fits the question
   let top = result[0].transcript, sc = -1;
   for (let i = 0; i < result.length; i++) {
-    const t = result[i].transcript, s = score(topic, qi, repair(topic, qi, t).text) + (result[i].confidence || 0);
+    const t = result[i].transcript, s = score(topic, qi, hear(topic, qi, t).text) + (result[i].confidence || 0);
     if (s > sc) { sc = s; top = t; }
   }
   return top.trim();
@@ -832,15 +1052,18 @@ function armSilence() {
 }
 function listen() {
   if (!SR || !handsFree || speaking || listening || !topic || qi >= TOPICS[topic].length) return idle();
-  prior = ""; current = ""; inp.value = "";
-  startRec();
+  prior = ""; current = ""; inp.value = ""; micReady = false;
+  startRec(true);
 }
-function startRec() {
+function startRec(first) {
   try {
     rec = new SR();
     rec.lang = "de-DE"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
   } catch (e) { handsFree = false; return idle(); }
+  const ready = () => { if (!micReady) { micReady = true; if (first) beep(); idle(); } };
+  rec.onaudiostart = ready; rec.onstart = () => setTimeout(ready, 250);
   rec.onresult = e => {
+    ready();
     const finals = []; let interim = "";
     for (let i = 0; i < e.results.length; i++) {
       const r = e.results[i];
@@ -872,7 +1095,7 @@ function startRec() {
     if (!listening) return;
     // the phone stopped listening on its own: keep what you said and listen on
     if (current) { prior = heardText(); current = ""; }
-    if (handsFree && !speaking && noSpeech < 3) { setTimeout(() => { if (listening) startRec(); }, 150); return; }
+    if (handsFree && !speaking && noSpeech < 3) { setTimeout(() => { if (listening) startRec(false); }, 120); return; }
     listening = false; mic.classList.remove("on"); handsFree = false; noSpeech = 0;
     if (heardText()) return finishListening(true);
     idle();
@@ -881,7 +1104,7 @@ function startRec() {
   catch (e) { listening = false; handsFree = false; mic.classList.remove("on"); idle(); }
 }
 function stopListening() {
-  clearTimeout(silenceT);
+  clearTimeout(silenceT); micReady = false;
   listening = false; mic.classList.remove("on");
   if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
 }
@@ -915,6 +1138,7 @@ function card(good, title, main, items) {
 }
 function warn(t) { chat.append(el("div", "warn", t)); scroll(); }
 
+function ask(t, i) { const de = qText(t, i); lastQ = { de, en: qEn(t, i, de) }; return lastQ; }
 async function lenaTurn(de, en, thenListen) {
   botSay(de, en);
   await speak(de);
@@ -927,23 +1151,26 @@ function startTopic(t, fromAll) {
   renderBar();
   const intro = t === "Herkunft" || fromAll ? "" : `Thema ${t}. `;
   chat.append(el("p", "note", `— ${t} —`));
-  lenaTurn(intro + TOPICS[t][0].q, TOPICS[t][0].en, true);
+  const q0 = ask(t, 0);
+  lenaTurn(intro + q0.de, q0.en, true);
 }
 
 function answer(text, spoken) {
   if (!text.trim() || !topic || qi >= TOPICS[topic].length) return;
-  let changed = [];
-  if (spoken) { const rp = repair(topic, qi, text); changed = rp.changed; text = rp.text; }
-  meSay(text, spoken, changed);
-  const r = turn(topic, qi, text, spoken, retry);
+  const r = smartTurn(topic, qi, text, spoken, retry);
+  meSay(r.heard || text, spoken, r.changed);
   const ch = r.check, list = TOPICS[topic];
+  if (r.guess) return lenaTurn(r.say.de, r.say.en, true);
   if (!ch.ok) card(false, "Korrektur", ch.corrected, ch.fixes.map(f => f.why));
   if (!r.understood) { retry = 1; return lenaTurn(r.say.de, r.say.en, true); }
-  retry = 0; total++; if (ch.ok) { good++; card(true, "Richtig ✓", ""); }
+  retry = 0; total++;
+  if (r.confirmed) card(true, "Verstanden ✓", r.confirmed);
+  else if (ch.ok) { good++; card(true, "Richtig ✓", ""); }
+  if (r.confirmed && ch.ok) good++;
   let de = (ch.ok ? r.praise + " " : `Fast! Richtig ist: ${ch.corrected} `) + r.react.de;
   let en = (ch.ok ? "" : `Almost! Correct: ${ch.corrected} `) + r.react.en;
   qi++;
-  if (qi < list.length) { de += " " + list[qi].q; en += " " + list[qi].en; renderBar(); return lenaTurn(de, en, true); }
+  if (qi < list.length) { const nq = ask(topic, qi); de += " " + nq.de; en += " " + nq.en; renderBar(); return lenaTurn(de, en, true); }
   doneTopics.add(topic); renderBar();
   const next = TOPIC_NAMES.find(x => !doneTopics.has(x));
   if (allMode && next) {
@@ -980,10 +1207,10 @@ const keys = $("#keys");
 const tip = el("button", "tip", "💡 Tipp"); tip.type = "button";
 tip.onclick = () => { if (topic && TOPICS[topic][qi]) card(true, "💡 Example answer", TOPICS[topic][qi].ex); };
 const again = el("button", "", "🔁"); again.type = "button"; again.title = "Repeat the question"; again.setAttribute("aria-label", "Repeat the question");
-again.onclick = () => { unlock(); if (topic && TOPICS[topic][qi]) { stopListening(); handsFree = !!SR; lenaTurn(TOPICS[topic][qi].q, TOPICS[topic][qi].en, true); } };
+again.onclick = () => { unlock(); if (topic && TOPICS[topic][qi]) { stopListening(); handsFree = !!SR; lenaTurn(lastQ.de || qText(topic, qi), lastQ.en, true); } };
 const skip = el("button", "", "⏭"); skip.type = "button"; skip.title = "Skip this question"; skip.setAttribute("aria-label", "Skip this question");
 skip.onclick = () => { unlock(); if (!topic || qi >= TOPICS[topic].length) return; stopListening(); retry = 0; qi++;
-  if (qi < TOPICS[topic].length) { handsFree = !!SR; lenaTurn(TOPICS[topic][qi].q, TOPICS[topic][qi].en, true); }
+  if (qi < TOPICS[topic].length) { handsFree = !!SR; const nq = ask(topic, qi); lenaTurn(nq.de, nq.en, true); }
   else { doneTopics.add(topic); renderBar(); lenaTurn(`Das Thema ${topic} ist fertig. Tippe oben auf ein neues Thema.`, `The topic ${topic} is finished. Tap a new topic at the top.`, false); } };
 keys.append(tip, again, skip);
 
