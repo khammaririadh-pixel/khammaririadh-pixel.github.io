@@ -64,7 +64,7 @@ main{max-width:720px;margin:0 auto;padding:14px 14px 170px}
 <body>
 <header class="top">
   <h1>Sprich mit Lena</h1>
-  <p>Deutsch A1: Lena fragt, du antwortest laut. She listens, understands and corrects you.</p>
+  <p>Deutsch A1 · 6 Themen · Lena fragt, du antwortest laut.</p>
   <div class="flag"><i></i><i></i><i></i></div>
 </header>
 <nav class="bar" id="bar" aria-label="Topics"></nav>
@@ -270,6 +270,24 @@ function check(text, spoken) {
       if (n === "universitaet") { set(i, "an", "an der"); } else t[i].w = "in " + art;
       add(`Use an article here: ${PLACES[n][1]}.`);
     }
+    // ich habe 25 Jahre -> ich bin 25 Jahre alt
+    if (w === "habe" && (/^\d+$/.test(n) || NUMS[n] || ["zwanzig", "dreissig", "vierzig", "fuenfzig"].includes(n)) && F(i + 2) === "jahre") {
+      set(i, "bin", "bin"); if (F(i + 3) !== "alt") t[i + 2].w = "Jahre alt";
+      add("For age we use “sein”: Ich bin 25 Jahre alt (not “ich habe”).");
+    }
+    // mit meine Familie -> mit meiner Familie (dative after "mit")
+    if (w === "mit" && ["meine", "mein", "meinen"].includes(n) && F(i + 2)) {
+      const x = F(i + 2);
+      const r = ["eltern", "kinder", "freunde", "geschwister", "freundinnen"].includes(x) ? "meinen" : MASC.has(x) || ["kind"].includes(x) ? "meinem" : "meiner";
+      if (r !== n) { set(i + 1, r, r); add(`After “mit” we use the dative: mit ${r} ${DICT[x] || x}.`); }
+    }
+    // mit Bus -> mit dem Bus
+    if (w === "mit" && ({ auto: "dem", bus: "dem", zug: "dem", fahrrad: "dem", rad: "dem", taxi: "dem", motorrad: "dem", metro: "der", tram: "der", strassenbahn: "der", ubahn: "der" })[n]) {
+      const art = ({ metro: "der", tram: "der", strassenbahn: "der", ubahn: "der" })[n] || "dem";
+      t[i].w = "mit " + art; add(`Use an article: mit ${art} ${DICT[n] || cap(n)}.`);
+    }
+    // zu Frühstück -> zum Frühstück
+    if (w === "zu" && n === "fruehstueck") { set(i, "zum", "zum"); add("We say “zum Frühstück”."); }
     // verheirate / heiraten -> verheiratet
     if (w === "bin" && ["verheirate", "verheiraten", "heirate", "heiraten", "geheiratet"].includes(n)) { set(i + 1, "verheiratet", "verheiratet"); add("The adjective is “verheiratet”: Ich bin verheiratet."); }
     // ich gern lese -> ich lese gern
@@ -310,7 +328,41 @@ const listDe = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " un
 const listEn = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
 const NOT_NAMES = new Set(["ich", "heisse", "heise", "mein", "name", "ist", "bin", "hallo", "hi", "ja", "und", "du", "danke", "guten", "tag", "der", "die", "das", "lena", "freut", "mich"]);
 
-const Q = [
+
+// ---------- more helpers ----------
+const YES = ["ja", "jaa", "jawohl", "klar", "natuerlich", "genau", "sicher", "yes", "oui"];
+const NO = ["nein", "nee", "no", "non"];
+function yn(f) {
+  if (NO.includes(f[0]) || f.includes("nicht") || f.includes("nie") || f.includes("kein") || f.includes("keine")) return "n";
+  if (YES.includes(f[0]) || f.includes("gern") || f.includes("gerne") || f.includes("sehr") || f.includes("oft")) return "y";
+  return null;
+}
+const NUMW = { ein: 1, eine: 1, eins: 1, einen: 1, zwei: 2, drei: 3, vier: 4, fuenf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11,
+  zwoelf: 12, dreizehn: 13, vierzehn: 14, fuenfzehn: 15, sechzehn: 16, siebzehn: 17, achtzehn: 18, neunzehn: 19, zwanzig: 20, dreissig: 30,
+  vierzig: 40, fuenfzig: 50, sechzig: 60, siebzig: 70 };
+function num(f) { for (const w of f) { if (/^\d+$/.test(w)) return +w; if (NUMW[w]) return NUMW[w]; } return null; }
+const TRANS = { auto: ["dem", "Auto", "by car"], bus: ["dem", "Bus", "by bus"], zug: ["dem", "Zug", "by train"], metro: ["der", "Metro", "by metro"],
+  tram: ["der", "Tram", "by tram"], strassenbahn: ["der", "Straßenbahn", "by tram"], ubahn: ["der", "U-Bahn", "by underground"],
+  fahrrad: ["dem", "Fahrrad", "by bike"], rad: ["dem", "Rad", "by bike"], taxi: ["dem", "Taxi", "by taxi"], louage: ["dem", "Louage", "by louage"],
+  motorrad: ["dem", "Motorrad", "by motorbike"] };
+const ADJ = { gross: ["groß", "big"], klein: ["klein", "small"], schoen: ["schön", "beautiful"], laut: ["laut", "noisy"], ruhig: ["ruhig", "quiet"],
+  alt: ["alt", "old"], modern: ["modern", "modern"], teuer: ["teuer", "expensive"], billig: ["billig", "cheap"], interessant: ["interessant", "interesting"],
+  sauber: ["sauber", "clean"], schmutzig: ["schmutzig", "dirty"], warm: ["warm", "warm"], heiss: ["heiß", "hot"], toll: ["toll", "great"],
+  huebsch: ["hübsch", "pretty"], gruen: ["grün", "green"], voll: ["voll", "crowded"], hektisch: ["hektisch", "hectic"], gut: ["gut", "good"] };
+const BREAKFAST = ["brot", "butter", "marmelade", "ei", "eier", "kaese", "muesli", "joghurt", "honig", "oliven", "croissant", "obst", "kaffee", "tee",
+  "milch", "saft", "baguette", "harissa", "thunfisch", "bsissa", "datteln", "nichts"];
+Object.assign(DICT, { fruehstueck: "Frühstück", kaese: "Käse", muesli: "Müsli", ei: "Ei", eier: "Eier", butter: "Butter", marmelade: "Marmelade",
+  honig: "Honig", joghurt: "Joghurt", oliven: "Oliven", croissant: "Croissant", baguette: "Baguette", datteln: "Datteln", thunfisch: "Thunfisch",
+  auto: "Auto", bus: "Bus", zug: "Zug", metro: "Metro", taxi: "Taxi", tram: "Tram", strassenbahn: "Straßenbahn", motorrad: "Motorrad", louage: "Louage",
+  uhr: "Uhr", fuss: "Fuß", arbeit: "Arbeit", alt: "alt", allein: "allein", alleine: "alleine", gross: "groß", heiss: "heiß", huebsch: "hübsch",
+  gruen: "grün", stadt: "Stadt", mutter: "Mutter", name: "Name", jahre: "Jahre" });
+["fruehstueck", "kaese", "muesli", "ei", "eier", "butter", "marmelade", "honig", "joghurt", "oliven", "croissant", "baguette", "datteln", "thunfisch",
+ "auto", "bus", "zug", "metro", "taxi", "tram", "strassenbahn", "motorrad", "louage", "uhr", "fuss", "arbeit", "stadt", "mutter", "name", "jahre"].forEach(w => NOUNS.add(w));
+["heisst", "meine", "mutter", "vater", "sie", "er", "heisst"].forEach(w => NOT_NAMES.add(w));
+const TOPIC_NAMES = ["Herkunft", "Wohnort", "Beruf", "Familie", "Essen", "Freizeit"];
+const YNQ = (q, en, ex, y, n) => ({ q, en, ex, find: f => yn(f), react: x => x === "y" ? y[0] : n[0], full: x => x === "y" ? y[1] : n[1] });
+
+const OLD = [
   { topic: "start", q: "Hallo! Ich bin Lena. Wie heißt du?", en: "Hello! I'm Lena. What's your name?", ex: "Ich heiße Amira.",
     find(f, toks) {
       const i = f.findIndex((w, k) => ["heisse", "heise", "heissen"].includes(w) || (w === "ist" && f[k - 1] === "name") || (w === "bin" && f[k - 1] === "ich"));
@@ -398,16 +450,97 @@ const Q = [
     react: h => ({ de: `${cap(listDe(h.map(x => x[3])))} am Wochenende, das klingt gut!`, en: `${cap(listEn(h.map(x => x[4])))} at the weekend, sounds good!` }),
     full: h => `Am Wochenende ${h[0][1]} ich${h[0][2] ? " " + h[0][2] : ""}.` },
 ];
+;
+const TOPICS = {
+  Herkunft: [OLD[0], OLD[1], OLD[2],
+    { q: "Wie alt bist du?", en: "How old are you?", ex: "Ich bin 25 Jahre alt.",
+      find: f => { const n = num(f); return n && n > 4 && n < 100 ? n : null; },
+      react: n => ({ de: `Du bist ${n} Jahre alt. Super!`, en: `You're ${n} years old. Great!` }), full: n => `Ich bin ${n} Jahre alt.` },
+    YNQ("Lernst du gern Deutsch?", "Do you like learning German?", "Ja, ich lerne gern Deutsch.",
+      [{ de: "Das freut mich! Du lernst sehr gut.", en: "I'm glad! You're learning very well." }, "Ja, ich lerne gern Deutsch."],
+      [{ de: "Oh, schade! Aber du machst das gut.", en: "Oh, what a pity! But you're doing well." }, "Nein, ich lerne nicht so gern Deutsch."])],
+  Wohnort: [OLD[3], OLD[4],
+    { q: "Wohnst du allein?", en: "Do you live alone?", ex: "Nein, ich wohne mit meiner Familie.",
+      find: f => f.includes("allein") || f.includes("alleine") ? "a" : f.includes("eltern") ? "e" : f.includes("familie") ? "f" :
+        f.includes("mann") ? "m" : f.includes("frau") ? "w" : f.some(w => w.startsWith("freund")) ? "fr" : f[0] === "ja" ? "a" : f[0] === "nein" ? "n" : null,
+      react: x => ({ a: { de: "Du wohnst allein. Schön ruhig!", en: "You live alone. Nice and quiet!" }, e: { de: "Du wohnst mit deinen Eltern. Schön!", en: "You live with your parents. Nice!" },
+        f: { de: "Du wohnst mit deiner Familie. Schön!", en: "You live with your family. Nice!" }, m: { de: "Du wohnst mit deinem Mann. Schön!", en: "You live with your husband. Nice!" },
+        w: { de: "Du wohnst mit deiner Frau. Schön!", en: "You live with your wife. Nice!" }, fr: { de: "Du wohnst mit Freunden. Lustig!", en: "You live with friends. Fun!" },
+        n: { de: "Ah, du wohnst nicht allein.", en: "Ah, you don't live alone." } })[x],
+      full: x => ({ a: "Ja, ich wohne allein.", e: "Nein, ich wohne mit meinen Eltern.", f: "Nein, ich wohne mit meiner Familie.", m: "Nein, ich wohne mit meinem Mann.",
+        w: "Nein, ich wohne mit meiner Frau.", fr: "Nein, ich wohne mit Freunden.", n: "Nein, ich wohne mit meiner Familie." })[x] },
+    { q: "Wie ist deine Stadt?", en: "What is your town like?", ex: "Meine Stadt ist schön und ruhig.",
+      find: f => { const a = [...new Set(f.filter(w => ADJ[w]))]; return a.length ? a : null; },
+      react: a => ({ de: `Deine Stadt ist ${listDe(a.map(x => ADJ[x][0]))}. Interessant!`, en: `Your town is ${listEn(a.map(x => ADJ[x][1]))}. Interesting!` }),
+      full: a => `Meine Stadt ist ${listDe(a.map(x => ADJ[x][0]))}.` },
+    { q: "Wie viele Zimmer hat deine Wohnung?", en: "How many rooms does your home have?", ex: "Meine Wohnung hat drei Zimmer.",
+      find: f => { const n = num(f); return n && n < 30 ? n : null; },
+      react: n => ({ de: n === 1 ? "Ein Zimmer, klein und gemütlich!" : `${n} Zimmer, schön!`, en: n === 1 ? "One room, small and cosy!" : `${n} rooms, nice!` }),
+      full: n => n === 1 ? "Meine Wohnung hat ein Zimmer." : `Meine Wohnung hat ${n} Zimmer.` }],
+  Beruf: [OLD[5], OLD[6],
+    { q: "Wie kommst du zur Arbeit?", en: "How do you get to work?", ex: "Ich fahre mit dem Bus.",
+      find: f => { if (f.includes("fuss") || f.includes("laufe") || f.includes("gehe")) return "fuss"; return has(f, Object.keys(TRANS)) || null; },
+      react: x => x === "fuss" ? { de: "Du gehst zu Fuß. Das ist gesund!", en: "You walk. That's healthy!" } :
+        { de: `Du fährst mit ${TRANS[x][0]} ${TRANS[x][1]}. Gut!`, en: `You go ${TRANS[x][2]}. Good!` },
+      full: x => x === "fuss" ? "Ich gehe zu Fuß." : `Ich fahre mit ${TRANS[x][0]} ${TRANS[x][1]}.` },
+    { q: "Wann beginnt deine Arbeit?", en: "When does your work start?", ex: "Meine Arbeit beginnt um acht Uhr.",
+      find: f => { const n = num(f); return n != null && n <= 24 ? n : null; },
+      react: n => ({ de: n <= 8 ? `Um ${n} Uhr. Das ist früh!` : `Um ${n} Uhr. Okay!`, en: n <= 8 ? `At ${n} o'clock. That's early!` : `At ${n} o'clock. Okay!` }),
+      full: n => `Meine Arbeit beginnt um ${n} Uhr.` },
+    YNQ("Magst du deinen Beruf?", "Do you like your job?", "Ja, ich mag meinen Beruf.",
+      [{ de: "Schön, dass du deinen Beruf magst!", en: "Nice that you like your job!" }, "Ja, ich mag meinen Beruf."],
+      [{ de: "Oh, schade.", en: "Oh, what a pity." }, "Nein, ich mag meinen Beruf nicht."])],
+  Familie: [OLD[7],
+    { q: "Hast du Kinder?", en: "Do you have children?", ex: "Ja, ich habe zwei Kinder.",
+      find: f => { if (f.includes("keine") || f[0] === "nein") return { n: 0 };
+        let k = 0; f.forEach((w, i) => { const c = NUMW[f[i - 1]] || (/^\d+$/.test(f[i - 1] || "") ? +f[i - 1] : 0);
+          if (["kind", "sohn", "tochter"].includes(w)) k += c || 1; if (["kinder", "soehne", "toechter"].includes(w)) k += c || 2; });
+        if (k) return { n: k }; if (f[0] === "ja") return { n: -1 }; return null; },
+      react: x => x.n === 0 ? { de: "Ah, du hast keine Kinder.", en: "Ah, you have no children." } : x.n < 0 ? { de: "Schön, du hast Kinder!", en: "Nice, you have children!" } :
+        { de: x.n === 1 ? "Du hast ein Kind. Schön!" : `Du hast ${x.n} Kinder. Schön!`, en: x.n === 1 ? "You have one child. Nice!" : `You have ${x.n} children. Nice!` },
+      full: x => x.n === 0 ? "Nein, ich habe keine Kinder." : x.n === 1 ? "Ja, ich habe ein Kind." : x.n < 0 ? "Ja, ich habe zwei Kinder." : `Ja, ich habe ${x.n} Kinder.` },
+    OLD[8],
+    { q: "Wie heißt deine Mutter?", en: "What's your mother's name?", ex: "Meine Mutter heißt Fatma.",
+      find: (f, toks) => { const i = f.findIndex(w => ["heisst", "heisse", "heissen"].includes(w) || w === "ist"); let n = i >= 0 ? toks[i + 1] : null;
+        if (!n) n = [...toks].reverse().find(x => !NOT_NAMES.has(x.f) && x.f.length > 1); return n && !NOT_NAMES.has(n.f) ? cap(n.o) : null; },
+      react: n => ({ de: `Deine Mutter heißt ${n}. Ein schöner Name!`, en: `Your mother's name is ${n}. A lovely name!` }), full: n => `Meine Mutter heißt ${n}.` },
+    { q: "Wo wohnt deine Familie?", en: "Where does your family live?", ex: "Meine Familie wohnt in Sousse.",
+      find: OLD[3].find, react: c => ({ de: `Deine Familie wohnt in ${c}. Schön!`, en: `Your family lives in ${c}. Nice!` }), full: c => `Meine Familie wohnt in ${c}.` }],
+  Essen: [OLD[9], OLD[10],
+    { q: "Was isst du zum Frühstück?", en: "What do you eat for breakfast?", ex: "Zum Frühstück esse ich Brot mit Käse.",
+      find: f => { const a = [...new Set(f.filter(w => BREAKFAST.includes(w) || FOODS.includes(w)))]; return a.length ? a : null; },
+      react: a => a.includes("nichts") ? { de: "Nichts? Frühstück ist wichtig!", en: "Nothing? Breakfast is important!" } :
+        { de: `${cap(listDe(a.map(x => DICT[x] || cap(x))))} zum Frühstück, lecker!`, en: `${cap(listEn(a.map(x => DICT[x] || cap(x))))} for breakfast, yummy!` },
+      full: a => a.includes("nichts") ? "Zum Frühstück esse ich nichts." : `Zum Frühstück esse ich ${listDe(a.map(x => DICT[x] || cap(x)))}.` },
+    YNQ("Kochst du gern?", "Do you like cooking?", "Ja, ich koche gern.",
+      [{ de: "Super, du kochst gern! Was kochst du?".replace(/ Was.*/, ""), en: "Great, you like cooking!" }, "Ja, ich koche gern."],
+      [{ de: "Ah, du kochst nicht gern. Kein Problem!", en: "Ah, you don't like cooking. No problem!" }, "Nein, ich koche nicht gern."]),
+    { q: "Was isst du nicht gern?", en: "What don't you like to eat?", ex: "Ich esse nicht gern Fisch.",
+      find: f => { const a = [...new Set(f.filter(w => FOODS.includes(w) || BREAKFAST.includes(w)))].filter(w => w !== "nichts"); return a.length ? a : null; },
+      react: a => ({ de: `Du isst nicht gern ${listDe(a.map(x => DICT[x] || cap(x)))}. Okay!`, en: `You don't like eating ${listEn(a.map(x => DICT[x] || cap(x)))}. Okay!` }),
+      full: a => `Ich esse nicht gern ${listDe(a.map(x => DICT[x] || cap(x)))}.` }],
+  Freizeit: [OLD[11], Object.assign({}, OLD[12], { q: "Was machst du am Wochenende?" }),
+    { q: "Machst du gern Sport?", en: "Do you like doing sport?", ex: "Ja, ich spiele gern Fußball.",
+      find: f => yn(f) || (HOBBIES.some(h => h[0].some(w => f.includes(w))) ? "y" : null),
+      react: x => x === "y" ? { de: "Toll, Sport ist gesund!", en: "Great, sport is healthy!" } : { de: "Okay, Sport ist nicht dein Hobby.", en: "Okay, sport isn't your hobby." },
+      full: x => x === "y" ? "Ja, ich mache gern Sport." : "Nein, ich mache nicht gern Sport." },
+    YNQ("Liest du gern?", "Do you like reading?", "Ja, ich lese gern.",
+      [{ de: "Schön! Bücher sind toll.", en: "Nice! Books are great." }, "Ja, ich lese gern."],
+      [{ de: "Okay, du liest nicht gern.", en: "Okay, you don't like reading." }, "Nein, ich lese nicht gern."]),
+    YNQ("Hörst du gern Musik?", "Do you like listening to music?", "Ja, ich höre gern Musik.",
+      [{ de: "Musik ist super!", en: "Music is great!" }, "Ja, ich höre gern Musik."],
+      [{ de: "Ah, du hörst nicht gern Musik.", en: "Ah, you don't like listening to music." }, "Nein, ich höre nicht gern Musik."])],
+};
 const PRAISE = ["Sehr gut!", "Super!", "Richtig!", "Prima!", "Genau!", "Perfekt!"];
 
 // One turn: returns everything the UI needs.
-function turn(qi, text, spoken, retry) {
-  const q = Q[qi];
+function turn(topic, qi, text, spoken, retry) {
+  const q = TOPICS[topic][qi];
   const res = check(text, spoken);
   const toks = tokenize(res.corrected);
   const f = toks.map(x => x.f);
   const ent = q.find(f, toks);
-  if (qi === 0 && ent) {
+  if (topic === "Herkunft" && qi === 0 && ent) {
     const low = tokenize(text).find(x => fold(x.o) === fold(ent));
     if (low && low.o !== ent) {
       res.corrected = res.corrected.replace(new RegExp("(^|\\s)" + low.o + "(?=[\\s.,!?]|$)"), "$1" + ent);
@@ -417,14 +550,20 @@ function turn(qi, text, spoken, retry) {
   if (!ent) {
     if (!retry) return { understood: false, again: true, check: res,
       say: { de: `Entschuldigung, das habe ich nicht verstanden. Noch einmal, bitte: ${q.q}`, en: `Sorry, I didn't understand. Once more, please: ${q.en}` } };
-    return { understood: false, again: false, check: res, say: { de: `Kein Problem. Man kann zum Beispiel sagen: ${q.ex}`, en: `No problem. You could say, for example: ${q.ex}` } };
+    return { understood: false, again: true, check: res, say: { de: `Ich verstehe dich leider nicht. Sag es bitte noch einmal: ${q.q}`, en: `Sorry, I still don't understand. Please say it again: ${q.en}` } };
   }
   const r = q.react(ent);
   const short = toks.length < 3 && !res.fixes.length;
   return { understood: true, check: res, react: r, short, full: q.full(ent),
     praise: res.ok ? PRAISE[Math.floor(Math.random() * PRAISE.length)] : "" };
 }
-
+// Score a speech-recognition guess: known words, and whether it answers the current question.
+function score(topic, qi, text) {
+  const toks = tokenize(text), f = toks.map(x => x.f);
+  let s = f.filter(w => DICT[w] || INF.has(w) || ["ich", "bin", "habe", "und", "in", "aus", "mit", "gern", "nicht", "ja", "nein"].includes(w)).length;
+  try { if (TOPICS[topic][qi].find(f, toks)) s += 4; } catch (e) {}
+  return s;
+}
 
 </script>
 <script>
@@ -433,32 +572,39 @@ const $ = s => document.querySelector(s);
 const chat = $("#chat"), inp = $("#in"), mic = $("#mic"), status = $("#status");
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
-const TOPICS = ["Herkunft", "Wohnort", "Beruf", "Familie", "Essen", "Freizeit"];
-let qi = 0, retry = 0, good = 0, total = 0, handsFree = false, listening = false, speaking = false, rec = null, quietRetries = 0, slow = false, started = false;
+const SLUG = { Herkunft: "herkunft", Wohnort: "wohnort", Beruf: "beruf", Familie: "familie", Essen: "essen", Freizeit: "freizeit" };
+let topic = null, qi = 0, retry = 0, good = 0, total = 0, slow = false, started = false;
+let handsFree = false, listening = false, speaking = false, rec = null, noSpeech = 0;
+let waitMs = 3000;
+try { waitMs = +localStorage.getItem("lenaWait") || 3000; slow = localStorage.getItem("lenaSlow") === "1"; } catch (e) {}
 const doneTopics = new Set();
 
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
 function scroll() { requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" })); }
 function setStatus(t, cls) { status.textContent = t; status.className = "status" + (cls ? " " + cls : ""); }
 function idle() {
-  if (speaking) return setStatus("🗣️ Lena spricht…");
-  if (listening) return setStatus("🎙️ Ich höre zu… sprich jetzt!", "listen");
-  setStatus(SR ? "Tippe auf 🎤 und sprich – oder schreib deine Antwort." : "Schreib deine Antwort und tippe auf Senden.");
+  if (speaking) return setStatus("🗣️ Lena spricht… warte kurz");
+  if (listening) return setStatus(`🎙️ Ich höre zu… sprich ruhig. Ich warte ${waitMs / 1000} s nach deinem letzten Wort.`, "listen");
+  if (!topic) return setStatus("Wähle ein Thema oben.");
+  if (topic && qi >= TOPICS[topic].length) return setStatus("Thema fertig! Tippe oben auf ein neues Thema.");
+  setStatus(SR ? "Tippe auf 🎤 zum Sprechen – oder schreib." : "Schreib deine Antwort und tippe auf Senden.");
 }
 
 // ---------- topic bar ----------
 function renderBar() {
   const bar = $("#bar"); bar.textContent = "";
-  const cur = Q[qi] ? Q[qi].topic : "";
-  TOPICS.forEach(t => {
+  TOPIC_NAMES.forEach(t => {
     const b = el("button", "chip", t); b.type = "button";
-    b.setAttribute("aria-pressed", t === cur); if (doneTopics.has(t)) b.classList.add("done");
-    b.onclick = () => { unlock(); const i = Q.findIndex(q => q.topic === t); goTo(i, `Okay, jetzt sprechen wir über: ${t}. `); };
+    b.setAttribute("aria-pressed", t === topic); if (doneTopics.has(t)) b.classList.add("done");
+    b.onclick = () => { unlock(); startTopic(t); };
     bar.append(b);
   });
   const sp = el("button", "chip", "🐢 Langsam"); sp.type = "button"; sp.setAttribute("aria-pressed", slow);
-  sp.onclick = () => { slow = !slow; sp.setAttribute("aria-pressed", slow); };
-  bar.append(sp, el("span", "score", `${good} / ${total} richtig`));
+  sp.onclick = () => { slow = !slow; try { localStorage.setItem("lenaSlow", slow ? "1" : "0"); } catch (e) {} renderBar(); };
+  const wt = el("button", "chip", `⏱ Pause ${waitMs / 1000} s`); wt.type = "button";
+  wt.title = "How long Lena waits after your last word before she answers";
+  wt.onclick = () => { waitMs = waitMs >= 5000 ? 2000 : waitMs + 1000; try { localStorage.setItem("lenaWait", waitMs); } catch (e) {} renderBar(); idle(); };
+  bar.append(sp, wt, el("span", "score", `${good} / ${total} richtig`));
 }
 
 // ---------- voice out ----------
@@ -472,61 +618,106 @@ if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 function speak(text) {
   return new Promise(res => {
     if (!synth) return res();
-    stopListening(true);
+    stopListening();
     synth.cancel();
     const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
-    let n = 0, fin = false;
-    const done = () => { if (fin) return; fin = true; speaking = false; idle(); res(); };
+    let n = 0, fin = false, began = false;
+    // the mic opens only a moment after Lena is really silent, so it never hears her
+    const done = () => { if (fin) return; fin = true; clearInterval(poll); setTimeout(() => { speaking = false; idle(); res(); }, 700); };
     speaking = true; idle();
-    parts.forEach((p, i) => {
+    parts.forEach(p => {
       const u = new SpeechSynthesisUtterance(p.trim());
-      u.lang = "de-DE"; if (deVoice) u.voice = deVoice; u.rate = slow ? 0.75 : 0.92;
+      u.lang = "de-DE"; if (deVoice) u.voice = deVoice; u.rate = slow ? 0.75 : 0.9;
+      u.onstart = () => { began = true; };
       u.onend = u.onerror = () => { if (++n >= parts.length) done(); };
       synth.speak(u);
     });
-    setTimeout(done, text.length * (slow ? 120 : 95) + 2500); // safety net if the phone never reports the end
+    let quiet = 0;
+    const poll = setInterval(() => { // backup for phones that never report the end
+      if (synth.speaking || synth.pending) { began = true; quiet = 0; return; }
+      if (began && ++quiet >= 3) done();
+    }, 300);
+    setTimeout(done, text.length * (slow ? 140 : 110) + 5000);
   });
 }
 function unlock() { if (started) return; started = true; if (synth) { const u = new SpeechSynthesisUtterance(" "); u.volume = 0; synth.speak(u); } }
 
 // ---------- voice in ----------
+const norm = s => fold(s).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+function best(result) { // pick the guess that best fits the question
+  let top = result[0].transcript, sc = -1;
+  for (let i = 0; i < result.length; i++) {
+    const t = result[i].transcript, s = score(topic, qi, t) + (result[i].confidence || 0);
+    if (s > sc) { sc = s; top = t; }
+  }
+  return top.trim();
+}
+let prior = "", current = "", silenceT = 0;
+function heardText() { return (prior + " " + current).replace(/\s+/g, " ").trim(); }
+function armSilence() {
+  clearTimeout(silenceT);
+  silenceT = setTimeout(() => { const t = heardText(); if (t && listening) finishListening(true); }, waitMs);
+}
 function listen() {
-  if (!SR || !handsFree || speaking || listening) return idle();
-  let heard = "", gotFinal = false;
+  if (!SR || !handsFree || speaking || listening || !topic || qi >= TOPICS[topic].length) return idle();
+  prior = ""; current = ""; inp.value = "";
+  startRec();
+}
+function startRec() {
   try {
     rec = new SR();
-    rec.lang = "de-DE"; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    rec.lang = "de-DE"; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
   } catch (e) { handsFree = false; return idle(); }
   rec.onresult = e => {
-    let interim = "", fin = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i]; if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+    const finals = []; let interim = "";
+    for (let i = 0; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) finals.push(best(r)); else interim += " " + r[0].transcript;
     }
-    if (fin) { heard += fin; gotFinal = true; }
-    inp.value = (heard + " " + interim).trim();
+    // some Android phones repeat the whole sentence in every result: keep the longest version only
+    const acc = [];
+    for (const s of finals) {
+      const last = acc[acc.length - 1];
+      if (last && norm(s).startsWith(norm(last))) acc[acc.length - 1] = s;
+      else if (last && norm(last).startsWith(norm(s))) continue;
+      else acc.push(s);
+    }
+    let fin = acc.join(" ").trim(); interim = interim.trim();
+    if (interim && fin && norm(interim).startsWith(norm(fin))) fin = "";
+    current = (fin + " " + interim).trim();
+    inp.value = heardText();
+    if (current) { noSpeech = 0; armSilence(); }
   };
   rec.onerror = e => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-      handsFree = false;
-      warn("The microphone is blocked. Allow it for this site in your browser settings (tap the lock or ⓘ next to the address), then tap 🎤.");
-    } else if (e.error === "network") {
-      handsFree = false; warn("Speech recognition needs an internet connection. Check your connection, then tap 🎤.");
-    } else if (e.error === "language-not-supported") {
-      handsFree = false; warn("This browser can't recognise German speech. Try Chrome on Android or Safari on iPhone.");
-    }
+      handsFree = false; warn("The microphone is blocked. Allow it for this site (tap the lock or ⓘ next to the address), then tap 🎤.");
+    } else if (e.error === "network") { handsFree = false; warn("Speech recognition needs an internet connection. Check it, then tap 🎤."); }
+    else if (e.error === "language-not-supported") { handsFree = false; warn("This browser can't recognise German. Use Chrome on Android or Safari on iPhone."); }
+    else if (e.error === "no-speech") noSpeech++;
   };
   rec.onend = () => {
-    listening = false; mic.classList.remove("on"); rec = null;
-    const text = (heard || inp.value).trim();
-    if (gotFinal && text) { quietRetries = 0; inp.value = ""; answer(text, true); return; }
-    if (handsFree && !speaking && quietRetries < 2) { quietRetries++; setTimeout(listen, 250); return; }
-    if (handsFree && quietRetries >= 2) { handsFree = false; quietRetries = 0; }
+    rec = null;
+    if (!listening) return;
+    // the phone stopped listening on its own: keep what you said and listen on
+    if (current) { prior = heardText(); current = ""; }
+    if (handsFree && !speaking && noSpeech < 3) { setTimeout(() => { if (listening) startRec(); }, 150); return; }
+    listening = false; mic.classList.remove("on"); handsFree = false; noSpeech = 0;
+    if (heardText()) return finishListening(true);
     idle();
   };
   try { rec.start(); listening = true; mic.classList.add("on"); idle(); }
-  catch (e) { listening = false; handsFree = false; idle(); }
+  catch (e) { listening = false; handsFree = false; mic.classList.remove("on"); idle(); }
 }
-function stopListening(abort) { if (rec) { try { abort ? rec.abort() : rec.stop(); } catch (e) {} } }
+function stopListening() {
+  clearTimeout(silenceT);
+  listening = false; mic.classList.remove("on");
+  if (rec) { const r = rec; rec = null; try { r.abort(); } catch (e) {} }
+}
+function finishListening(send) {
+  const text = (heardText() || inp.value).trim();
+  stopListening(); prior = current = ""; inp.value = "";
+  if (send && text) answer(text, true); else idle();
+}
 
 // ---------- chat ----------
 function botSay(de, en) {
@@ -535,10 +726,10 @@ function botSay(de, en) {
   const tools = el("div", "tools");
   const tr = el("div", "tr", en || ""); tr.hidden = true;
   if (en) { const t = el("button", "", "EN"); t.type = "button"; t.onclick = () => tr.hidden = !tr.hidden; tools.append(t); }
-  if (synth) { const h = el("button", "", "🔊 Hören"); h.type = "button"; h.onclick = () => { handsFree = false; stopListening(true); speak(de); }; tools.append(h); }
+  if (synth) { const h = el("button", "", "🔊 Hören"); h.type = "button"; h.onclick = () => { handsFree = false; stopListening(); speak(de); }; tools.append(h); }
   b.append(tools, tr); m.append(b); chat.append(m); scroll();
 }
-function meSay(text, spoken) { const m = el("div", "msg me"); const b = el("div", "bub", text); if (spoken) b.prepend(el("small", "", "🎤 gesprochen")); m.append(b); chat.append(m); scroll(); }
+function meSay(text, spoken) { const m = el("div", "msg me"); const b = el("div", "bub", text); if (spoken) b.prepend(el("small", "", "🎤 Ich habe gehört:")); m.append(b); chat.append(m); scroll(); }
 function card(good, title, main, items) {
   const c = el("div", "card" + (good ? " good" : "")); c.append(el("b", "", title));
   if (main) c.append(el("div", "c", main));
@@ -547,78 +738,85 @@ function card(good, title, main, items) {
 }
 function warn(t) { chat.append(el("div", "warn", t)); scroll(); }
 
-async function lenaTurn(de, en) {
+async function lenaTurn(de, en, thenListen) {
   botSay(de, en);
   await speak(de);
-  if (handsFree) listen(); else idle();
+  if (thenListen && handsFree) listen(); else idle();
 }
-function goTo(i, prefix) {
-  stopListening(true); if (synth) synth.cancel();
-  handsFree = !!SR; quietRetries = 0;
-  qi = i; retry = 0; renderBar();
-  lenaTurn((prefix || "") + Q[qi].q, Q[qi].en);
+function startTopic(t) {
+  stopListening(); if (synth) synth.cancel(); speaking = false;
+  topic = t; qi = 0; retry = 0;
+  handsFree = !!SR; noSpeech = 0;
+  try { history.replaceState(null, "", "#" + SLUG[t]); } catch (e) {}
+  renderBar();
+  const intro = t === "Herkunft" ? "" : `Thema ${t}. `;
+  chat.append(el("p", "note", `— ${t} —`));
+  lenaTurn(intro + TOPICS[t][0].q, TOPICS[t][0].en, true);
 }
 
 function answer(text, spoken) {
-  if (!text.trim() || qi >= Q.length) return;
+  if (!text.trim() || !topic || qi >= TOPICS[topic].length) return;
   meSay(text, spoken);
-  const r = turn(qi, text, spoken, retry);
-  const ch = r.check;
-  if (!ch.ok) card(false, spoken ? "Korrektur (grammar)" : "Korrektur", ch.corrected, ch.fixes.map(f => f.why));
-  if (!r.understood) {
-    if (r.again) { retry = 1; card(true, "💡 Example answer", Q[qi].ex); return lenaTurn(r.say.de, r.say.en); }
-    retry = 0; qi++;
-  } else {
-    retry = 0; total++; if (ch.ok) good++;
-    if (r.short) card(true, "💡 Say it as a full sentence", r.full);
-    if (ch.ok && !r.short) card(true, "Sehr gut! Richtig ✓", "");
-  }
-  let de = "", en = "";
-  if (r.understood) {
-    de = (ch.ok ? r.praise + " " : `Fast! Richtig ist: ${ch.corrected} `) + r.react.de + (r.short ? ` Im ganzen Satz: ${r.full}` : "");
-    en = (ch.ok ? "" : `Almost! Correct: ${ch.corrected} `) + r.react.en + (r.short ? ` As a full sentence: ${r.full}` : "");
-    const t = Q[qi].topic; qi++;
-    if (!Q[qi] || Q[qi].topic !== t) doneTopics.add(t);
-  } else { de = r.say.de; en = r.say.en; }
-  renderBar();
-  if (qi < Q.length) { de += " " + Q[qi].q; en += " " + Q[qi].en; lenaTurn(de, en); }
-  else {
-    de += " Super, du hast alle Fragen beantwortet! Bis bald!"; en += " Great, you answered all the questions! See you soon!";
-    handsFree = false; lenaTurn(de, en).then(() => {
-      card(true, "Ergebnis", `${good} von ${total} Antworten richtig`);
-      const again = el("button", "big", "↻ Noch einmal üben"); again.type = "button";
-      again.onclick = () => { again.remove(); good = total = 0; doneTopics.clear(); goTo(1, "Los geht's! "); };
-      chat.append(again); scroll();
-    });
-  }
+  const r = turn(topic, qi, text, spoken, retry);
+  const ch = r.check, list = TOPICS[topic];
+  if (!ch.ok) card(false, "Korrektur", ch.corrected, ch.fixes.map(f => f.why));
+  if (!r.understood) { retry = 1; return lenaTurn(r.say.de, r.say.en, true); }
+  retry = 0; total++; if (ch.ok) { good++; card(true, "Richtig ✓", ""); }
+  let de = (ch.ok ? r.praise + " " : `Fast! Richtig ist: ${ch.corrected} `) + r.react.de;
+  let en = (ch.ok ? "" : `Almost! Correct: ${ch.corrected} `) + r.react.en;
+  qi++;
+  if (qi < list.length) { de += " " + list[qi].q; en += " " + list[qi].en; renderBar(); return lenaTurn(de, en, true); }
+  doneTopics.add(topic); handsFree = false; renderBar();
+  const next = TOPIC_NAMES.find(x => !doneTopics.has(x));
+  de += ` Super! Das Thema ${topic} ist fertig.` + (next ? " Tippe oben auf ein neues Thema." : " Du hast alle Themen geschafft. Toll!");
+  en += ` Great! The topic ${topic} is finished.` + (next ? " Tap a new topic at the top." : " You've done all the topics. Great!");
+  lenaTurn(de, en, false).then(() => {
+    if (next) { const b = el("button", "big", `▶ Weiter: ${next}`); b.type = "button"; b.onclick = () => { b.remove(); startTopic(next); }; chat.append(b); scroll(); }
+  });
 }
 
 // ---------- controls ----------
-$("#send").onclick = () => { unlock(); const v = inp.value; inp.value = ""; stopListening(true); answer(v, false); };
+$("#send").onclick = () => {
+  unlock();
+  if (listening) return finishListening(true); // send what you said right now
+  const v = inp.value; inp.value = ""; answer(v, false);
+};
 inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); $("#send").click(); } });
-inp.addEventListener("focus", () => { if (listening) { handsFree = false; stopListening(true); } });
+inp.addEventListener("focus", () => { if (listening) { handsFree = false; const t = heardText(); stopListening(); inp.value = t; idle(); } });
 mic.onclick = () => {
   unlock();
-  if (!SR) { warn("This browser can't listen to the microphone. Open this page in Chrome (Android) or Safari (iPhone). You can still type your answers."); return; }
-  if (listening) { handsFree = false; stopListening(false); return; }
+  if (!SR) { warn("This browser can't use the microphone. Open this page in Chrome (Android) or Safari (iPhone). You can still type."); return; }
+  if (!topic) return startTopic(TOPIC_NAMES[0]);
+  if (listening) { handsFree = false; stopListening(); prior = current = ""; inp.value = ""; return idle(); }
   if (synth) synth.cancel(); speaking = false;
-  handsFree = true; quietRetries = 0; inp.value = ""; listen();
+  handsFree = true; noSpeech = 0; listen();
 };
 const keys = $("#keys");
-["ä", "ö", "ü", "ß", "Ä", "Ö", "Ü"].forEach(k => { const b = el("button", "", k); b.type = "button";
+["ä", "ö", "ü", "ß"].forEach(k => { const b = el("button", "", k); b.type = "button";
   b.onclick = () => { const s = inp.selectionStart ?? inp.value.length, e = inp.selectionEnd ?? s; inp.value = inp.value.slice(0, s) + k + inp.value.slice(e); inp.focus(); inp.setSelectionRange(s + 1, s + 1); }; keys.append(b); });
-const tip = el("button", "tip", "💡 Tipp"); tip.type = "button"; tip.onclick = () => Q[qi] && card(true, "💡 Example answer", Q[qi].ex); keys.append(tip);
+const tip = el("button", "tip", "💡 Tipp"); tip.type = "button";
+tip.onclick = () => { if (topic && TOPICS[topic][qi]) card(true, "💡 Example answer", TOPICS[topic][qi].ex); };
+const again = el("button", "", "🔁"); again.type = "button"; again.title = "Repeat the question"; again.setAttribute("aria-label", "Repeat the question");
+again.onclick = () => { unlock(); if (topic && TOPICS[topic][qi]) { stopListening(); handsFree = !!SR; lenaTurn(TOPICS[topic][qi].q, TOPICS[topic][qi].en, true); } };
+const skip = el("button", "", "⏭"); skip.type = "button"; skip.title = "Skip this question"; skip.setAttribute("aria-label", "Skip this question");
+skip.onclick = () => { unlock(); if (!topic || qi >= TOPICS[topic].length) return; stopListening(); retry = 0; qi++;
+  if (qi < TOPICS[topic].length) { handsFree = !!SR; lenaTurn(TOPICS[topic][qi].q, TOPICS[topic][qi].en, true); }
+  else { doneTopics.add(topic); renderBar(); lenaTurn(`Das Thema ${topic} ist fertig. Tippe oben auf ein neues Thema.`, `The topic ${topic} is finished. Tap a new topic at the top.`, false); } };
+keys.append(tip, again, skip);
 
 // ---------- start ----------
+const fromLink = Object.keys(SLUG).find(t => "#" + SLUG[t] === location.hash.toLowerCase());
 renderBar();
-chat.append(el("p", "note", "Tap Start. Lena asks a question out loud, then the mic opens by itself: just answer. She corrects you and asks the next question. Tap 🎤 to pause."));
-if (!window.isSecureContext) warn("The microphone only works when this page is opened from an https:// link (not as a downloaded file).");
+chat.append(el("p", "note", "Choose a topic. Lena asks out loud, then the mic opens by itself: just answer. She waits until you stop talking, then corrects you and asks the next question."));
+if (!window.isSecureContext) warn("The microphone only works when this page is opened from an https:// link.");
 else if (!SR) warn("This browser can't listen. Use Chrome on Android or Safari on iPhone to speak. You can still type here.");
-const go = el("button", "big", "▶ Start – Lena spricht"); go.type = "button";
-go.onclick = () => { unlock(); go.remove(); goTo(0); };
+const go = el("button", "big", `▶ Start: ${fromLink || TOPIC_NAMES[0]}`); go.type = "button";
+go.onclick = () => { unlock(); go.remove(); startTopic(fromLink || TOPIC_NAMES[0]); };
 chat.append(go);
+window.addEventListener("hashchange", () => { const t = Object.keys(SLUG).find(k => "#" + SLUG[k] === location.hash.toLowerCase()); if (t && started && t !== topic) startTopic(t); });
 idle();
 }
+
 </script>
 </body>
 </html>
