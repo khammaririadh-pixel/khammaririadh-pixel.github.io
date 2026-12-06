@@ -137,7 +137,9 @@ const CITIES = ["tunis", "sfax", "sousse", "bizerte", "nabeul", "monastir", "dje
 const LANGS = { arabisch: "Arabic", franzoesisch: "French", englisch: "English", deutsch: "German", italienisch: "Italian", spanisch: "Spanish",
   tuerkisch: "Turkish", russisch: "Russian", chinesisch: "Chinese", berberisch: "Berber", english: "English" };
 const FOODS = ["couscous", "pizza", "fisch", "fleisch", "haehnchen", "nudeln", "pasta", "reis", "salat", "suppe", "brot", "kuchen", "obst",
-  "gemuese", "brik", "lasagne", "burger", "pommes", "doener", "schokolade", "eis", "ojja", "lablabi", "mloukhia", "tajine", "chakchouka", "sushi", "spaghetti"];
+  "gemuese", "brik", "lasagne", "burger", "pommes", "doener", "schokolade", "eis", "ojja", "lablabi", "mloukhia", "tajine", "chakchouka", "sushi", "spaghetti",
+  "kuskus", "kafteji", "makloub", "chapati", "fricasse", "bambalouni", "assida", "mlawi", "chorba", "mechouia", "harissa", "kammounia", "marka", "mosli"];
+Object.assign(DICT, { kuskus: "Couscous", ojja: "Ojja", lablabi: "Lablabi", mloukhia: "Mloukhia", tajine: "Tajine", chakchouka: "Chakchouka", kafteji: "Kafteji", makloub: "Makloub", chapati: "Chapati", fricasse: "Fricassé", bambalouni: "Bambalouni", assida: "Assida", mlawi: "Mlawi", chorba: "Chorba", mechouia: "Méchouia", harissa: "Harissa", kammounia: "Kammounia", marka: "Marka", sushi: "Sushi", spaghetti: "Spaghetti" });
 const DRINKS = ["tee", "kaffee", "wasser", "saft", "milch", "cola", "limonade", "orangensaft", "apfelsaft", "pfefferminztee"];
 // hobbies: pattern of folded words -> [verb (ich), rest, infinitive phrase, english]
 const HOBBIES = [
@@ -380,7 +382,7 @@ const OLD = [
     react: l => ({ de: `Toll, du sprichst ${listDe(l.map(x => DICT[x]))}!`, en: `Great, you speak ${listEn(l.map(x => LANGS[x]))}!` }),
     full: l => `Ich spreche ${listDe(l.map(x => DICT[x]))}.` },
   { topic: "Wohnort", q: "Wo wohnst du?", en: "Where do you live?", ex: "Ich wohne in Tunis.",
-    find(f, toks) { const c = has(f, CITIES); if (c) return DICT[c]; const i = f.lastIndexOf("in"); const x = i >= 0 ? toks[i + 1] : null;
+    find(f, toks) { const pl = typeof findPlace === "function" ? findPlace(f) : null; if (pl) return pl; const c = has(f, CITIES); if (c) return DICT[c]; const i = f.lastIndexOf("in"); const x = i >= 0 ? toks[i + 1] : null;
       const STOP = ["und", "aber", "mit", "bei", "seit", "jetzt", "auch", "nicht", "mit", "in"];
       const city = []; for (let k = i + 1; k < toks.length && k < i + 4 && !STOP.includes(toks[k].f); k++) { city.push(DICT[toks[k].f] || cap(toks[k].o)); if (toks[k].p) break; }
       return x && !["einer", "einem", "der", "dem", "meiner"].includes(x.f) ? city.join(" ") : (has(f, COUNTRIES) ? DICT[has(f, COUNTRIES)] : null); },
@@ -565,6 +567,159 @@ function score(topic, qi, text) {
   return s;
 }
 
+// ---------- Tunisian places ----------
+// display name : extra spellings a German speech recogniser may produce
+const TN = {
+  "Tunis": "tunes tunnis", "Ariana": "ariane arianna", "Ben Arous": "benarus benarus benaruss", "Manouba": "manuba mannuba", "Nabeul": "nabel nabö nabeuil nabuel",
+  "Zaghouan": "zaguan sagwan zaghwan", "Bizerte": "bizerta biserta biserte", "Béja": "beja bega bescha", "Jendouba": "jenduba dschenduba gendouba",
+  "Le Kef": "kef elkef lekef", "Siliana": "siliane", "Sousse": "sus suse susse sousa susa", "Monastir": "monastier monastir monastyr",
+  "Mahdia": "madia mahdija mahdiya", "Sfax": "sfacks sfaks", "Kairouan": "kairuan kerouan kairouane", "Kasserine": "kasserin kaserin",
+  "Sidi Bouzid": "sidibusid sidibousid", "Gabès": "gabes gabbes", "Médenine": "medenine medenin", "Tataouine": "tatauin tatawin tataouin",
+  "Gafsa": "gaffsa", "Tozeur": "tozör tozeur toser", "Kébili": "kebili kebilli",
+  "La Marsa": "marsa lamarsa", "Carthage": "karthago kartago karthage", "Sidi Bou Said": "sidibusaid sidibousaid sidibousaid", "La Goulette": "goulette gulett lagulett",
+  "Le Bardo": "bardo", "El Menzah": "menzah", "Ennasr": "nasr ennaser", "Les Berges du Lac": "lac bergesdulac", "Le Kram": "kram",
+  "Hammamet": "hamamet hammammet", "Kélibia": "kelibia kelibija", "Korba": "korba", "Menzel Temime": "menzeltemim", "Grombalia": "grombalia", "Soliman": "soliman",
+  "Hammam Lif": "hamamlif hammamlif", "Hammam Sousse": "hamamsus hammamsus", "Radès": "rades", "Ezzahra": "zahra essahra", "Mégrine": "megrine",
+  "Mornag": "mornak", "El Mourouj": "mourouj murudsch murouj", "Fouchana": "fuschana fouchana", "Djerba": "dscherba jerba djerba", "Houmt Souk": "houmtsouk humtsuk",
+  "Midoun": "midun", "Zarzis": "zarsis sarsis", "Ben Guerdane": "bengerdan", "Tabarka": "tabarka", "Aïn Draham": "aindraham", "Douz": "dus dous",
+  "Nefta": "nefta", "Metlaoui": "metlawi", "Msaken": "msaken msaken", "Moknine": "moknin", "Ksar Hellal": "ksarhelal", "Jemmal": "dschemmal",
+  "El Jem": "eljem eldschem", "Chebba": "schebba", "Kerkennah": "kerkenna", "Mahrès": "mahres", "Sakiet Ezzit": "sakietessit", "Menzel Bourguiba": "menzelburgiba",
+  "Mateur": "mator", "Ras Jebel": "rasdschebel", "Raf Raf": "rafraf", "Ghar El Melh": "gharelmelh", "Teboulba": "tebulba", "Bekalta": "bekalta",
+  "Skanès": "skanes", "Port El Kantaoui": "kantaoui elkantaui", "Akouda": "akuda", "Kalâa Kebira": "kalaakebira", "Enfidha": "enfida enfidha",
+  "Bouficha": "bufischa", "Ksour Essef": "ksouressef", "Sbeitla": "sbeitla", "Thala": "tala", "Fériana": "feriana", "Redeyef": "redeyef",
+  "Medjez el Bab": "medschezelbab", "Testour": "testur", "Raoued": "rawed", "Mnihla": "mnihla", "Ettadhamen": "tadamon ettadamon", "Douar Hicher": "duarhischer",
+  "Oued Ellil": "wedellil", "Den Den": "denden", "Mohamedia": "mohamedia", "Hammam Chott": "hamamschott", "El Kef": "kef",
+};
+const PLACE = {}; // folded, no spaces -> display
+const placeKey = s => fold(s).replace(/[^a-z]/g, "");
+for (const [name, alts] of Object.entries(TN)) {
+  PLACE[placeKey(name)] = name;
+  alts.split(" ").forEach(a => { if (a.length > 2) PLACE[placeKey(a)] = name; });
+}
+// also every city/country already known
+CITIES.forEach(c => PLACE[c] = DICT[c] || cap(c));
+COUNTRIES.forEach(c => PLACE[c] = DICT[c] || cap(c));
+function findPlace(f) {
+  for (let n = 4; n >= 1; n--) for (let i = 0; i + n <= f.length; i++) {
+    const k = f.slice(i, i + n).join("").replace(/[^a-z]/g, "");
+    if (k.length > 2 && PLACE[k] && !["in", "der", "die"].includes(k)) return PLACE[k];
+  }
+  return null;
+}
+
+// ---------- sound-alike matching (Kölner Phonetik + edit distance) ----------
+function cologne(word) {
+  const s = fold(word).replace(/ae/g, "a").replace(/oe/g, "o").replace(/ue/g, "u").replace(/ss/g, "s").replace(/[^a-z]/g, "");
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], p = s[i - 1] || "", n = s[i + 1] || "";
+    let d = "";
+    if ("aeijouy".includes(c)) d = "0";
+    else if (c === "h") d = "";
+    else if (c === "b") d = "1";
+    else if (c === "p") d = n === "h" ? "3" : "1";
+    else if ("dt".includes(c)) d = "csz".includes(n) ? "8" : "2";
+    else if ("fvw".includes(c)) d = "3";
+    else if ("gkq".includes(c)) d = "4";
+    else if (c === "c") d = i === 0 ? ("ahkloqrux".includes(n) ? "4" : "8") : ("sz".includes(p) ? "8" : "ahkoqux".includes(n) ? "4" : "8");
+    else if (c === "x") d = "ckq".includes(p) ? "8" : "48";
+    else if (c === "l") d = "5";
+    else if ("mn".includes(c)) d = "6";
+    else if (c === "r") d = "7";
+    else if ("sz".includes(c)) d = "8";
+    out += d;
+  }
+  let r = "";
+  for (const ch of out) if (ch !== r[r.length - 1]) r += ch;
+  return r[0] + r.slice(1).replace(/0/g, "");
+}
+function lev(a, b) {
+  const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[n];
+}
+// words the repair must never change
+const COMMON = new Set(("ich du er sie es wir ihr mein meine meiner meinen meinem dein deine bin bist ist sind habe hast hat haben und oder aber in im an am auf aus bei mit " +
+  "von zu zum zur nach fuer der die das den dem des ein eine einen einem einer kein keine keinen nicht nein ja auch sehr gern gerne oft nie manchmal " +
+  "jetzt heute hier dort da was wo wie wer wann warum welche welcher viel viele wenig gut schon noch nur alle alles etwas nichts um uhr jahre jahr alt " +
+  "so dann also wohne komme arbeite spreche lerne esse trinke spiele lese koche mache gehe fahre heisse mag liebe treffe hoere sehe tanze reise schwimme " +
+  "male singe jogge besuche studiere habe bin denn weil dass wenn als ob man es gibt").split(" "));
+// context vocabulary for each question (folded keys -> written form)
+function vocabFor(topic, qi) {
+  const v = {};
+  const addList = (l, w) => l.forEach(x => v[placeKey(x)] = w ? w(x) : (DICT[x] || cap(x)));
+  const places = () => Object.entries(PLACE).forEach(([k, w]) => v[k] = w);
+  const key = topic + qi;
+  if (["Wohnort0", "Familie4"].includes(key)) places();
+  if (key === "Herkunft1") { addList(COUNTRIES); }
+  if (key === "Herkunft2") addList(Object.keys(LANGS).filter(x => x !== "english"));
+  if (key === "Herkunft0" || key === "Familie3") addList(["amira", "karim", "mohamed", "ahmed", "ali", "sami", "salma", "fatma", "mariem", "yasmine", "aymen", "youssef", "nour", "ines", "sarra", "rania", "hamza", "omar", "leila", "sonia", "hela", "riadh", "khaled", "nabil", "imen", "asma", "amel", "wassim", "mehdi", "skander", "aziz", "emna", "zeineb", "hana", "khadija", "aicha", "monia", "naima", "samia", "zohra", "habiba", "latifa", "mounira", "najet", "saida"]);
+  if (topic === "Beruf") { addList(JOBS); Object.keys(PLACES).forEach(p => v[p] = DICT[p]); Object.keys(TRANS).forEach(t => v[t] = TRANS[t][1]); }
+  if (topic === "Essen") addList([...FOODS, ...DRINKS, ...BREAKFAST]);
+  if (topic === "Freizeit") HOBBIES.forEach(h => h[0].forEach(w => v[w] = DICT[w] || w));
+  if (topic === "Familie") ["bruder", "brueder", "schwester", "schwestern", "kinder", "kind", "sohn", "tochter", "geschwister", "verheiratet", "ledig", "geschieden", "einzelkind"].forEach(w => v[w] = DICT[w] || w);
+  if (topic === "Wohnort") ["wohnung", "haus", "zimmer", "allein", "familie", "eltern"].forEach(w => v[w] = DICT[w] || w);
+  return v;
+}
+let GENERAL = null;
+function generalVocab() {
+  if (GENERAL) return GENERAL;
+  GENERAL = {};
+  for (const [k, w] of Object.entries(DICT)) if (k.length > 3) GENERAL[k] = w;
+  return GENERAL;
+}
+// Snap misheard words to the closest expected word, by spelling and by sound. Returns {text, changed:[[heard, fixed]]}
+function repair(topic, qi, text) {
+  const toks = tokenize(text);
+  const ctx = vocabFor(topic, qi), gen = generalVocab();
+  const ctxCodes = Object.keys(ctx).map(k => [k, cologne(k)]);
+  const changed = [];
+  const known = t => COMMON.has(t.f) || DICT[t.f] || INF.has(t.f) || /^\d+$/.test(t.f) || NUMW[t.f];
+  const out = [];
+  for (let i = 0; i < toks.length;) {
+    let done = false;
+    // try 3, 2, 1 words joined, so "tun asien" can become "Tunesien"
+    for (let n = Math.min(3, toks.length - i); n >= 1 && !done; n--) {
+      const grp = toks.slice(i, i + n);
+      if (n > 1 && grp.some(t => COMMON.has(t.f))) continue;
+      if (n === 1 && known(grp[0]) && !ctx[grp[0].f]) continue;
+      const k = grp.map(t => t.f).join("").replace(/[^a-z]/g, "");
+      if (k.length < 3) continue;
+      if (ctx[k]) {
+        out.push({ o: ctx[k], p: grp[n - 1].p });
+        if (placeKey(ctx[k]) !== k) changed.push([grp.map(t => t.o).join(" "), ctx[k]]);
+        i += n; done = true; continue;
+      }
+      const code = cologne(k);
+      let bestW = null, bestS = 0;
+      for (const [ck, cc] of ctxCodes) {
+        const sim = 1 - lev(k, ck) / Math.max(k.length, ck.length);
+        const s = sim + (cc === code ? 0.25 : 0) + (cc.startsWith(code) || code.startsWith(cc) ? 0.05 : 0);
+        if (s > bestS) { bestS = s; bestW = ck; }
+      }
+      if (bestW && bestS >= 0.85 && Math.abs(bestW.length - k.length) <= 4) {
+        out.push({ o: ctx[bestW], p: grp[n - 1].p }); changed.push([grp.map(t => t.o).join(" "), ctx[bestW]]); i += n; done = true; continue;
+      }
+      if (n === 1 && !known(grp[0]) && k.length >= 5) { // general German words, stricter
+        let gw = null, gs = 0;
+        for (const gk of Object.keys(gen)) {
+          if (Math.abs(gk.length - k.length) > 2) continue;
+          const sim = 1 - lev(k, gk) / Math.max(k.length, gk.length);
+          if (sim > gs) { gs = sim; gw = gk; }
+        }
+        if (gw && gs >= 0.8) { out.push({ o: gen[gw], p: grp[0].p }); changed.push([grp[0].o, gen[gw]]); i += 1; done = true; }
+      }
+    }
+    if (!done) { out.push({ o: toks[i].o, p: toks[i].p }); i++; }
+  }
+  return { text: out.map(t => t.o + t.p).join(" "), changed };
+}
+
 </script>
 <script>
 {
@@ -573,10 +728,11 @@ const chat = $("#chat"), inp = $("#in"), mic = $("#mic"), status = $("#status");
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth = window.speechSynthesis;
 const SLUG = { Herkunft: "herkunft", Wohnort: "wohnort", Beruf: "beruf", Familie: "familie", Essen: "essen", Freizeit: "freizeit" };
+let allMode = false, voiceName = "";
 let topic = null, qi = 0, retry = 0, good = 0, total = 0, slow = false, started = false;
 let handsFree = false, listening = false, speaking = false, rec = null, noSpeech = 0;
 let waitMs = 3000;
-try { waitMs = +localStorage.getItem("lenaWait") || 3000; slow = localStorage.getItem("lenaSlow") === "1"; } catch (e) {}
+try { waitMs = +localStorage.getItem("lenaWait") || 3000; slow = localStorage.getItem("lenaSlow") === "1"; voiceName = localStorage.getItem("lenaVoice") || ""; } catch (e) {}
 const doneTopics = new Set();
 
 function el(tag, cls, txt) { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
@@ -596,23 +752,39 @@ function renderBar() {
   TOPIC_NAMES.forEach(t => {
     const b = el("button", "chip", t); b.type = "button";
     b.setAttribute("aria-pressed", t === topic); if (doneTopics.has(t)) b.classList.add("done");
-    b.onclick = () => { unlock(); startTopic(t); };
+    b.onclick = () => { unlock(); allMode = false; startTopic(t); };
     bar.append(b);
   });
+  const all = el("button", "chip", "🔀 Alle Themen"); all.type = "button"; all.setAttribute("aria-pressed", allMode);
+  all.title = "Go through all topics one after another";
+  all.onclick = () => { unlock(); allMode = true; startTopic(TOPIC_NAMES.find(x => !doneTopics.has(x)) || TOPIC_NAMES[0], true); };
+  bar.append(all);
   const sp = el("button", "chip", "🐢 Langsam"); sp.type = "button"; sp.setAttribute("aria-pressed", slow);
   sp.onclick = () => { slow = !slow; try { localStorage.setItem("lenaSlow", slow ? "1" : "0"); } catch (e) {} renderBar(); };
   const wt = el("button", "chip", `⏱ Pause ${waitMs / 1000} s`); wt.type = "button";
   wt.title = "How long Lena waits after your last word before she answers";
   wt.onclick = () => { waitMs = waitMs >= 5000 ? 2000 : waitMs + 1000; try { localStorage.setItem("lenaWait", waitMs); } catch (e) {} renderBar(); idle(); };
-  bar.append(sp, wt, el("span", "score", `${good} / ${total} richtig`));
+  bar.append(sp, wt);
+  if (deVoices.length > 1) {
+    const vc = el("button", "chip", "🗣️ " + (deVoice ? deVoice.name.replace(/^(Microsoft|Google|Apple)\s*/i, "").replace(/\s*\(.*\)/, "").slice(0, 18) : "Stimme")); vc.type = "button";
+    vc.title = "Change Lena's voice";
+    vc.onclick = () => { const i = deVoices.indexOf(deVoice); deVoice = deVoices[(i + 1) % deVoices.length]; voiceName = deVoice.name;
+      try { localStorage.setItem("lenaVoice", voiceName); } catch (e) {} renderBar(); unlock(); speak("Hallo, ich bin Lena."); };
+    bar.append(vc);
+  }
+  bar.append(el("span", "score", `${good} / ${total} richtig`));
 }
 
 // ---------- voice out ----------
 let deVoice = null;
+let deVoices = [];
+const rank = v => (/premium|enhanced|natural|neural|online/i.test(v.name) ? 40 : 0) + (/google/i.test(v.name) ? 30 : 0) +
+  (/anna|petra|helena|katja|marlene|vicki|seraphina|amala|katja/i.test(v.name) ? 15 : 0) + (/de-DE/i.test(v.lang) ? 10 : 0) + (v.localService ? 0 : 5);
 function pickVoice() {
   if (!synth) return;
-  const vs = synth.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang));
-  deVoice = vs.find(v => /google/i.test(v.name)) || vs.find(v => /anna|petra|helena|katja|marlene|vicki/i.test(v.name)) || vs.find(v => /de-DE/i.test(v.lang)) || vs[0] || null;
+  deVoices = synth.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang)).sort((a, b) => rank(b) - rank(a));
+  deVoice = deVoices.find(v => v.name === voiceName) || deVoices[0] || null;
+  if (document.querySelector("#bar")) renderBar();
 }
 if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
 function speak(text) {
@@ -620,14 +792,14 @@ function speak(text) {
     if (!synth) return res();
     stopListening();
     synth.cancel();
-    const parts = text.match(/[^.!?]+[.!?]*/g) || [text];
+    const parts = text.length > 180 ? (text.match(/[^.!?]+[.!?]*/g) || [text]) : [text];
     let n = 0, fin = false, began = false;
     // the mic opens only a moment after Lena is really silent, so it never hears her
     const done = () => { if (fin) return; fin = true; clearInterval(poll); setTimeout(() => { speaking = false; idle(); res(); }, 700); };
     speaking = true; idle();
     parts.forEach(p => {
       const u = new SpeechSynthesisUtterance(p.trim());
-      u.lang = "de-DE"; if (deVoice) u.voice = deVoice; u.rate = slow ? 0.75 : 0.9;
+      u.lang = "de-DE"; if (deVoice) u.voice = deVoice; u.rate = slow ? 0.78 : 0.95; u.pitch = 1;
       u.onstart = () => { began = true; };
       u.onend = u.onerror = () => { if (++n >= parts.length) done(); };
       synth.speak(u);
@@ -647,7 +819,7 @@ const norm = s => fold(s).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim()
 function best(result) { // pick the guess that best fits the question
   let top = result[0].transcript, sc = -1;
   for (let i = 0; i < result.length; i++) {
-    const t = result[i].transcript, s = score(topic, qi, t) + (result[i].confidence || 0);
+    const t = result[i].transcript, s = score(topic, qi, repair(topic, qi, t).text) + (result[i].confidence || 0);
     if (s > sc) { sc = s; top = t; }
   }
   return top.trim();
@@ -729,7 +901,12 @@ function botSay(de, en) {
   if (synth) { const h = el("button", "", "🔊 Hören"); h.type = "button"; h.onclick = () => { handsFree = false; stopListening(); speak(de); }; tools.append(h); }
   b.append(tools, tr); m.append(b); chat.append(m); scroll();
 }
-function meSay(text, spoken) { const m = el("div", "msg me"); const b = el("div", "bub", text); if (spoken) b.prepend(el("small", "", "🎤 Ich habe gehört:")); m.append(b); chat.append(m); scroll(); }
+function meSay(text, spoken, changed) {
+  const m = el("div", "msg me"); const b = el("div", "bub", text);
+  if (spoken) b.prepend(el("small", "", "🎤 Ich habe gehört:"));
+  if (changed && changed.length) b.append(el("small", "", "verstanden: " + changed.map(c => `${c[0]} → ${c[1]}`).join(", ")));
+  m.append(b); chat.append(m); scroll();
+}
 function card(good, title, main, items) {
   const c = el("div", "card" + (good ? " good" : "")); c.append(el("b", "", title));
   if (main) c.append(el("div", "c", main));
@@ -743,20 +920,21 @@ async function lenaTurn(de, en, thenListen) {
   await speak(de);
   if (thenListen && handsFree) listen(); else idle();
 }
-function startTopic(t) {
+function startTopic(t, fromAll) {
   stopListening(); if (synth) synth.cancel(); speaking = false;
   topic = t; qi = 0; retry = 0;
   handsFree = !!SR; noSpeech = 0;
-  try { history.replaceState(null, "", "#" + SLUG[t]); } catch (e) {}
   renderBar();
-  const intro = t === "Herkunft" ? "" : `Thema ${t}. `;
+  const intro = t === "Herkunft" || fromAll ? "" : `Thema ${t}. `;
   chat.append(el("p", "note", `— ${t} —`));
   lenaTurn(intro + TOPICS[t][0].q, TOPICS[t][0].en, true);
 }
 
 function answer(text, spoken) {
   if (!text.trim() || !topic || qi >= TOPICS[topic].length) return;
-  meSay(text, spoken);
+  let changed = [];
+  if (spoken) { const rp = repair(topic, qi, text); changed = rp.changed; text = rp.text; }
+  meSay(text, spoken, changed);
   const r = turn(topic, qi, text, spoken, retry);
   const ch = r.check, list = TOPICS[topic];
   if (!ch.ok) card(false, "Korrektur", ch.corrected, ch.fixes.map(f => f.why));
@@ -766,8 +944,13 @@ function answer(text, spoken) {
   let en = (ch.ok ? "" : `Almost! Correct: ${ch.corrected} `) + r.react.en;
   qi++;
   if (qi < list.length) { de += " " + list[qi].q; en += " " + list[qi].en; renderBar(); return lenaTurn(de, en, true); }
-  doneTopics.add(topic); handsFree = false; renderBar();
+  doneTopics.add(topic); renderBar();
   const next = TOPIC_NAMES.find(x => !doneTopics.has(x));
+  if (allMode && next) {
+    de += ` Super! Jetzt das Thema ${next}.`; en += ` Great! Now the topic ${next}.`;
+    return lenaTurn(de, en, false).then(() => startTopic(next, true));
+  }
+  handsFree = false;
   de += ` Super! Das Thema ${topic} ist fertig.` + (next ? " Tippe oben auf ein neues Thema." : " Du hast alle Themen geschafft. Toll!");
   en += ` Great! The topic ${topic} is finished.` + (next ? " Tap a new topic at the top." : " You've done all the topics. Great!");
   lenaTurn(de, en, false).then(() => {
@@ -806,14 +989,14 @@ keys.append(tip, again, skip);
 
 // ---------- start ----------
 const fromLink = Object.keys(SLUG).find(t => "#" + SLUG[t] === location.hash.toLowerCase());
+if (location.hash) { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
 renderBar();
-chat.append(el("p", "note", "Choose a topic. Lena asks out loud, then the mic opens by itself: just answer. She waits until you stop talking, then corrects you and asks the next question."));
+chat.append(el("p", "note", "Tap Start to go through all 6 topics, or tap one topic at the top. Lena asks out loud, then the mic opens by itself: just answer. She waits until you stop talking, then corrects you and asks the next question."));
 if (!window.isSecureContext) warn("The microphone only works when this page is opened from an https:// link.");
 else if (!SR) warn("This browser can't listen. Use Chrome on Android or Safari on iPhone to speak. You can still type here.");
-const go = el("button", "big", `▶ Start: ${fromLink || TOPIC_NAMES[0]}`); go.type = "button";
-go.onclick = () => { unlock(); go.remove(); startTopic(fromLink || TOPIC_NAMES[0]); };
+const go = el("button", "big", fromLink ? `▶ Start: ${fromLink}` : "▶ Start – alle Themen"); go.type = "button";
+go.onclick = () => { unlock(); go.remove(); allMode = !fromLink; startTopic(fromLink || TOPIC_NAMES[0], allMode); };
 chat.append(go);
-window.addEventListener("hashchange", () => { const t = Object.keys(SLUG).find(k => "#" + SLUG[k] === location.hash.toLowerCase()); if (t && started && t !== topic) startTopic(t); });
 idle();
 }
 
